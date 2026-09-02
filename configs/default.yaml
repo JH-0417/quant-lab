@@ -1,0 +1,70 @@
+project:
+  name: quant-lab
+  live_trading_enabled: false
+
+paths:
+  data_dir: data
+  raw_dir: data/raw
+  processed_dir: data/processed
+  universe_dir: data/universe
+  features_dir: data/features
+  runs_dir: data/runs
+
+markets:
+  KR:
+    currency: KRW
+  US:
+    currency: USD
+
+watchlist:
+  - "005930"
+  - "000660"
+  - "035420"
+  - AAPL
+
+universe:
+  exclude_security_types:
+    - ETF
+    - FOREIGN_ETF
+    - REIT
+    - STOCK_WARRANTS
+  block_warning_types:
+    - LIQUIDATION_TRADING
+    - INVESTMENT_RISK
+    - STOCK_WARRANTS
+  soft_warning_types:
+    - OVERHEATED
+    - INVESTMENT_WARNING
+
+agents:
+  research_weight: 0.45
+  timing_weight: 0.55
+  buy_score_min: 0.58
+  sell_score_min: 0.58
+
+risk:
+  max_names: 3
+  max_name_weight: 0.35
+  max_order_notional:
+    KRW: "300000"
+    USD: "200"
+  daily_loss_limit:
+    KRW: "150000"
+    USD: "100"
+  stop_loss_pct: 0.05
+  take_profit_pct: 0.12
+  confirm_high_value_order: false
+
+paper:
+  initial_cash:
+    KRW: "10000000"
+    USD: "5000"
+  slippage_bps: 5
+
+costs:
+  KR:
+    commission_bps: 15
+    sell_tax_bps: 18
+  US:
+    commission_bps: 5
+    sell_tax_bps: 0
