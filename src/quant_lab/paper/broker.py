@@ -26,11 +26,16 @@ class PaperBroker:
         }
         self.positions: dict[str, dict] = {}
         self.fills: list[dict] = []
+        self.submitted_order_keys: set[str] = set()
+        self.initialized_usd_krw_rate: Decimal | None = None
         self.realized: dict[str, Decimal] = {"KRW": Decimal("0"), "USD": Decimal("0")}
         if state:
             self.cash = {key: to_decimal(value) for key, value in state.get("cash", self.cash).items()}
             self.positions = state.get("positions", {})
             self.fills = state.get("fills", [])
+            self.submitted_order_keys = set(state.get("submitted_order_keys", []))
+            rate = state.get("initialized_usd_krw_rate")
+            self.initialized_usd_krw_rate = to_decimal(rate) if rate else None
             self.realized = {
                 key: to_decimal(value) for key, value in state.get("realized", self.realized).items()
             }
@@ -58,12 +63,54 @@ class PaperBroker:
             "cash": {key: str(value) for key, value in self.cash.items()},
             "positions": self.positions,
             "fills": self.fills,
+            "submitted_order_keys": sorted(self.submitted_order_keys),
+            "initialized_usd_krw_rate": (
+                str(self.initialized_usd_krw_rate) if self.initialized_usd_krw_rate is not None else None
+            ),
             "realized": {key: str(value) for key, value in self.realized.items()},
         }
 
     def position_qty(self, symbol: str) -> Decimal:
         row = self.positions.get(symbol) or {}
         return to_decimal(row.get("quantity"))
+
+    def holdings(self, prices: dict[str, Decimal] | None = None) -> dict:
+        prices = prices or {}
+        items = []
+        for symbol, position in self.positions.items():
+            quantity = to_decimal(position.get("quantity"))
+            average = to_decimal(position.get("avg_price"))
+            current = prices.get(symbol, average)
+            items.append(
+                {
+                    "symbol": symbol,
+                    "currency": position.get("currency", "KRW"),
+                    "quantity": str(quantity),
+                    "averagePrice": str(average),
+                    "marketValue": str(quantity * current),
+                    "openedAt": position.get("opened_at"),
+                }
+            )
+        return {"items": items}
+
+    def reserve_order_key(self, order_key: str) -> bool:
+        if order_key in self.submitted_order_keys:
+            return False
+        self.submitted_order_keys.add(order_key)
+        return True
+
+    def initialize_usd_cash(self, usd_krw_rate: Decimal) -> None:
+        if self.initialized_usd_krw_rate is not None:
+            return
+        if usd_krw_rate <= 0:
+            raise ValueError("USD/KRW 환율은 0보다 커야 합니다.")
+        if self.fills or self.positions:
+            raise RuntimeError("거래가 시작된 Paper 계좌의 초기 달러 잔액은 변경할 수 없습니다.")
+        krw_equivalent = to_decimal(
+            self.cfg.get("paper", {}).get("initial_capital_krw_per_market") or "500000"
+        )
+        self.cash["USD"] = krw_equivalent / usd_krw_rate
+        self.initialized_usd_krw_rate = usd_krw_rate
 
     def daily_pnl(self) -> dict[str, Decimal]:
         today = date.today().isoformat()
@@ -97,6 +144,7 @@ class PaperBroker:
             pos["avg_price"] = str((avg * pos_qty + notional) / new_qty if new_qty else Decimal("0"))
             pos["quantity"] = str(new_qty)
             pos["currency"] = currency
+            pos.setdefault("opened_at", datetime.now(timezone.utc).isoformat())
             self.cash[currency] -= notional + fee
             self.positions[symbol] = pos
         else:

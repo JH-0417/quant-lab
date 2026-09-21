@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -58,12 +58,73 @@ def test_order_payload_uses_decimal_strings(tmp_path: Path) -> None:
     assert payload["confirmHighValueOrder"] is False
 
 
+def test_us_buy_uses_market_amount_order(tmp_path: Path) -> None:
+    data = RecordingClient()
+    paper = PaperBroker(persist_path=tmp_path / "paper.json")
+    snapshot = data.snapshot("AAPL")
+    brief = AgentBrief(
+        agent="risk",
+        symbol="AAPL",
+        market="US",
+        as_of=snapshot.as_of,
+        decision=Decision.BUY,
+        score=0.8,
+        size_hint=0.15,
+        limit_hint=str(snapshot.last_price),
+    )
+    result = execute(snapshot, brief, data=data, paper=paper)
+    payload = result.evidence["payload"]
+    assert payload["orderType"] == "MARKET"
+    assert payload["orderAmount"] == "54.00"
+    assert "quantity" not in payload
+    assert "price" not in payload
+
+
+def test_duplicate_order_is_blocked(tmp_path: Path) -> None:
+    data = RecordingClient()
+    paper = PaperBroker(persist_path=tmp_path / "paper.json")
+    snapshot = data.snapshot("005930")
+    first = execute(snapshot, _buy_brief(), data=data, paper=paper)
+    second = execute(snapshot, _buy_brief(), data=data, paper=paper)
+    assert first.decision is Decision.BUY
+    assert second.decision is Decision.VETO
+    assert len(paper.fills) == 1
+
+
+def test_buy_is_blocked_when_opening_gap_is_too_large(tmp_path: Path) -> None:
+    data = RecordingClient()
+    paper = PaperBroker(persist_path=tmp_path / "paper.json")
+    snapshot = data.snapshot("005930")
+    snapshot.last_price = Decimal("80000")
+    result = execute(snapshot, _buy_brief(), data=data, paper=paper)
+    assert result.decision is Decision.VETO
+    assert "가격 차이" in result.reasons[0]
+    assert paper.fills == []
+
+
+def test_buy_is_blocked_for_stale_snapshot(tmp_path: Path) -> None:
+    data = RecordingClient()
+    paper = PaperBroker(persist_path=tmp_path / "paper.json")
+    snapshot = data.snapshot("005930")
+    snapshot.as_of = datetime.now(timezone.utc) - timedelta(minutes=10)
+    result = execute(snapshot, _buy_brief(), data=data, paper=paper)
+    assert result.decision is Decision.VETO
+    assert "오래되어" in result.reasons[0]
+
+
 def test_paper_fill_reduces_cash(tmp_path: Path) -> None:
     paper = PaperBroker(persist_path=tmp_path / "paper.json")
     before = paper.cash["KRW"]
     paper.fill("005930", "buy", Decimal("2"), Decimal("72000"), "KRW")
     assert paper.cash["KRW"] < before
     assert paper.position_qty("005930") == Decimal("2")
+
+
+def test_paper_usd_cash_is_initialized_from_exchange_rate(tmp_path: Path) -> None:
+    paper = PaperBroker(persist_path=tmp_path / "paper.json")
+    paper.initialize_usd_cash(Decimal("1400"))
+    assert paper.cash["USD"] == Decimal("500000") / Decimal("1400")
+    assert paper.initialized_usd_krw_rate == Decimal("1400")
 
 
 def test_live_switch_blocks_toss_order(monkeypatch: pytest.MonkeyPatch) -> None:

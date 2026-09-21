@@ -42,23 +42,39 @@ agents:
   buy_score_min: 0.58
   sell_score_min: 0.58
 
+strategy:
+  candle_interval: 1d
+  macd_fast: 12
+  macd_slow: 26
+  macd_signal: 9
+  rsi_period: 14
+  rsi_buy_min: 40
+  rsi_buy_max: 60
+  default_position_fraction: 0.1666667
+  max_holding_days: 10
+  open_gap_limit_pct: 0.01
+  max_snapshot_age_seconds: 120
+
 risk:
   max_names: 3
-  max_name_weight: 0.35
+  max_name_weight: 0.1666667
+  risk_per_trade_pct: 0.005
+  daily_loss_limit_pct: 0.01
   max_order_notional:
-    KRW: "300000"
-    USD: "200"
+    KRW: "100000"
+    USD: "75"
   daily_loss_limit:
-    KRW: "150000"
-    USD: "100"
-  stop_loss_pct: 0.05
-  take_profit_pct: 0.12
+    KRW: "5000"
+    USD: "4"
+  stop_loss_pct: 0.03
+  take_profit_pct: 0.06
   confirm_high_value_order: false
 
 paper:
   initial_cash:
-    KRW: "10000000"
-    USD: "5000"
+    KRW: "500000"
+    USD: "360"
+  initial_capital_krw_per_market: "500000"
   slippage_bps: 5
 
 costs:

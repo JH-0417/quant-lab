@@ -8,6 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG = ROOT / "configs" / "default.yaml"
+HALT_FILE = ROOT / "data" / "HALT"
 
 
 class Settings(BaseSettings):
@@ -24,6 +25,7 @@ class Settings(BaseSettings):
     llm_provider: str = "none"
     llm_api_key: str = ""
     llm_model: str = ""
+    discord_webhook_url: str = ""
 
 
 def load_yaml(path: Path = DEFAULT_CONFIG) -> dict[str, Any]:
@@ -50,7 +52,23 @@ def live_trading_enabled(cfg: dict[str, Any] | None = None) -> bool:
     return bool(cfg.get("project", {}).get("live_trading_enabled")) and bool(settings().quant_lab_live)
 
 
-def require_live_trading(cfg: dict[str, Any] | None = None) -> None:
+def trading_halted() -> bool:
+    return HALT_FILE.exists()
+
+
+def halt_trading(reason: str = "사용자 긴급 정지") -> Path:
+    HALT_FILE.parent.mkdir(parents=True, exist_ok=True)
+    HALT_FILE.write_text(reason.strip() or "사용자 긴급 정지", encoding="utf-8")
+    return HALT_FILE
+
+
+def resume_trading() -> None:
+    HALT_FILE.unlink(missing_ok=True)
+
+
+def require_live_trading(cfg: dict[str, Any] | None = None, *, allow_halted: bool = False) -> None:
+    if trading_halted() and not allow_halted:
+        raise RuntimeError("긴급 정지 상태입니다. 명시적으로 해제하기 전에는 실주문할 수 없습니다.")
     if not live_trading_enabled(cfg):
         raise RuntimeError(
             "실주문이 꺼져 있습니다. configs/default.yaml 의 live_trading_enabled 와 "

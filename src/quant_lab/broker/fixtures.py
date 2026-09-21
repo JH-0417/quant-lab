@@ -163,6 +163,14 @@ class FixtureClient:
     def commissions(self, market: str = "KR") -> dict:
         return {"market": market, "commissionRate": "0.0015"}
 
+    def get_exchange_rate(self, base_currency: str = "USD", quote_currency: str = "KRW") -> dict:
+        if (base_currency, quote_currency) != ("USD", "KRW"):
+            raise ValueError("fixture 환율은 USD/KRW만 지원합니다.")
+        return {"baseCurrency": "USD", "quoteCurrency": "KRW", "rate": "1400", "midRate": "1400"}
+
+    def get_orders(self, status: str = "OPEN", symbol: str | None = None) -> dict:
+        return {"items": []}
+
     def create_order(self, payload: dict) -> dict:
         raise RuntimeError("FixtureClient 는 실주문을 지원하지 않습니다.")
 

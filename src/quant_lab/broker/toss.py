@@ -157,6 +157,13 @@ class TossClient:
     def get_rankings(self, **params: Any) -> Any:
         return self._request("GET", "/api/v1/rankings", params=params)
 
+    def get_exchange_rate(self, base_currency: str = "USD", quote_currency: str = "KRW") -> dict:
+        return self._request(
+            "GET",
+            "/api/v1/exchange-rate",
+            params={"baseCurrency": base_currency, "quoteCurrency": quote_currency},
+        )
+
     def get_calendar(self, market: str) -> dict:
         path = "/api/v1/market-calendar/KR" if market == "KR" else "/api/v1/market-calendar/US"
         return self._request("GET", path)
@@ -186,12 +193,14 @@ class TossClient:
         return self._request("GET", f"/api/v1/orders/{order_id}", account=True)
 
     def create_order(self, payload: dict[str, Any]) -> dict:
-        require_live_trading()
+        require_live_trading(allow_halted=str(payload.get("side")).upper() == "SELL")
         if payload.get("confirmHighValueOrder"):
             raise TossError("confirmHighValueOrder=true 자동 설정은 금지되어 있습니다.")
         payload = {**payload, "confirmHighValueOrder": False}
+        _validate_order_payload(payload)
         _assert_decimal_strings(payload)
-        return self._request("POST", "/api/v1/orders", account=True, json=payload)
+        # 주문 응답이 유실됐을 때 자동 재시도하면 중복 체결될 수 있으므로 한 번만 전송합니다.
+        return self._request("POST", "/api/v1/orders", account=True, json=payload, retries=1)
 
     def cancel_order(self, order_id: str) -> dict:
         require_live_trading()
@@ -234,3 +243,12 @@ def _assert_decimal_strings(payload: dict[str, Any]) -> None:
     for key in ("quantity", "price", "orderAmount"):
         if key in payload and payload[key] is not None and not isinstance(payload[key], str):
             raise TossError(f"{key} 는 문자열 decimal 이어야 합니다.")
+
+
+def _validate_order_payload(payload: dict[str, Any]) -> None:
+    has_quantity = payload.get("quantity") not in {None, ""}
+    has_amount = payload.get("orderAmount") not in {None, ""}
+    if has_quantity == has_amount:
+        raise TossError("quantity 와 orderAmount 중 정확히 하나만 사용해야 합니다.")
+    if has_amount and payload.get("orderType") != "MARKET":
+        raise TossError("미국 금액 주문은 MARKET 주문만 허용합니다.")

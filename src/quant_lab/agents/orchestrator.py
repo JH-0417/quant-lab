@@ -7,7 +7,7 @@ from quant_lab.agents import execution, research, risk, timing
 from quant_lab.agents.brief import AgentBrief, Decision
 from quant_lab.agents.llm import attach_thesis
 from quant_lab.broker.factory import MarketData, market_data
-from quant_lab.config import load_yaml
+from quant_lab.config import live_trading_enabled, load_yaml
 from quant_lab.data.money import infer_market
 from quant_lab.data.schemas import MarketSnapshot
 from quant_lab.paper.broker import PaperBroker
@@ -29,10 +29,14 @@ def run_symbol(
     if symbol.isdigit() and len(symbol) < 6:
         symbol = symbol.zfill(6)
     snapshot = snapshot or data.snapshot(symbol)
-    holdings = data.holdings()
+    holdings = (
+        data.holdings()
+        if live_trading_enabled(cfg)
+        else paper.holdings({snapshot.symbol: snapshot.last_price} if snapshot.last_price is not None else None)
+    )
 
     research_brief = attach_thesis(research.analyze(snapshot, cfg))
-    timing_brief = attach_thesis(timing.analyze(snapshot))
+    timing_brief = attach_thesis(timing.analyze(snapshot, cfg))
     proposal = combine(research_brief, timing_brief, snapshot, cfg)
     risk_brief = risk.review(snapshot, proposal, holdings=holdings, daily_pnl=paper.daily_pnl(), cfg=cfg)
     exec_brief = None
@@ -61,6 +65,17 @@ def combine(
     cfg: dict | None = None,
 ) -> AgentBrief:
     cfg = (cfg or load_yaml()).get("agents", {})
+    if timing_brief.decision is Decision.SELL:
+        return _proposal(
+            snapshot,
+            Decision.SELL,
+            timing_brief.score,
+            1.0,
+            ["MACD 하락 교차가 확인되어 매도합니다."],
+            research_brief,
+            timing_brief,
+            thesis=timing_brief.thesis,
+        )
     if research_brief.decision is Decision.VETO:
         return _proposal(snapshot, Decision.VETO, 0.0, 0.0, ["기업분석이 차단했습니다."], research_brief, timing_brief)
 

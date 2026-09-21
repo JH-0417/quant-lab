@@ -19,6 +19,10 @@ class MarketData(Protocol):
 
     def commissions(self, market: str = "KR") -> dict: ...
 
+    def get_exchange_rate(self, base_currency: str = "USD", quote_currency: str = "KRW") -> dict: ...
+
+    def get_orders(self, status: str = "OPEN", symbol: str | None = None) -> dict: ...
+
 
 def market_data() -> MarketData:
     cfg = settings()

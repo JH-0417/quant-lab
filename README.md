@@ -28,8 +28,8 @@
 각 에이전트는 JSON brief만 주고받습니다. 다른 에이전트 내부를 직접 호출하지 않습니다.
 
 - A Research: 종목 유형, 매수 유의사항, 투자자 수급, 일봉 모멘텀
-- B Timing: 호가 불균형, 분봉/일봉, 지정가 힌트
-- C Risk: 일손실·종목 비중·보유 수·손절/익절. veto 가능
+- B Timing: 일봉 MACD(12, 26, 9) 상승·하락 교차와 RSI(14) 40~60 확인
+- C Risk: 시장별 보유 수·종목 비중·일손실·-3% 손절·+6% 익절. veto 가능
 - D Execution: 매수가능금액·한도 재확인 후 dry-run 또는 실주문
 - LLM: thesis/이유 문장만 추가. 수량·가격·결정 필드는 잠김
 
@@ -53,9 +53,17 @@ quant-lab live-check
 quant-lab scan --symbols 005930,000660
 quant-lab run --symbols 005930
 quant-lab status
+quant-lab halt --reason "점검"
+quant-lab resume --confirm
+quant-lab backtest --file data/processed/AAPL.csv --symbol AAPL --market US
 ```
 
 `run` 은 기본적으로 Paper Trading만 기록합니다. 실주문이 나가려면 live 스위치를 명시적으로 켜야 합니다.
+`scan`과 `run`은 `data/runs/reports`에 후보 보고서를 저장하며, `.env`의
+`DISCORD_WEBHOOK_URL`을 설정하면 같은 요약을 디스코드로 전송합니다.
+
+백테스트 입력 파일에는 `timestamp`, `open`, `high`, `low`, `close`, `volume` 열이 필요합니다.
+여러 종목이 한 파일에 있으면 `symbol` 열을 추가합니다.
 
 ## 주의사항
 
